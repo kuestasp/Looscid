@@ -30,20 +30,27 @@ if [ ! -x wgcf ]; then curl -sSL -o wgcf https://github.com/ViRb3/wgcf/releases/
 rm -f wgcf-account.toml wgcf-profile.conf
 ./wgcf register --accept-tos >/dev/null 2>&1; echo "reg rc=$?"
 ./wgcf generate >/dev/null 2>&1; echo "gen rc=$?"
-PRIV=$(grep '^PrivateKey' wgcf-profile.conf | sed 's/.*= *//')
-PUBWP=$(grep '^PublicKey' wgcf-profile.conf | sed 's/.*= *//')
-ADDR=$(grep '^Address' wgcf-profile.conf | sed 's/.*= *//' | cut -d, -f1 | tr -d ' ')
-echo "warp priv/pub/addr: ${#PRIV} ${#PUBWP} $ADDR"
-cat > /etc/wireguard/warp.conf <<EOF
-[Interface]
-PrivateKey = $PRIV
-
-[Peer]
-PublicKey = $PUBWP
-Endpoint = 162.159.192.1:2408
-AllowedIPs = 0.0.0.0/0
-PersistentKeepalive = 15
-EOF
+python3 - <<'EX'
+prof=open('/tmp/wgcf/wgcf-profile.conf').read().splitlines()
+iface,peer,sec={},{},None
+for l in prof:
+    t=l.strip()
+    if t=='[Interface]': sec='i'; continue
+    if t=='[Peer]': sec='p'; continue
+    if not t or t.startswith('#') or '=' not in t: continue
+    k,v=[x.strip() for x in t.split('=',1)]
+    (iface if sec=='i' else peer)[k]=v
+addr=iface.get('Address','').split(',')[0].strip()
+conf="[Interface]\nPrivateKey = %s\n\n[Peer]\nPublicKey = %s\nEndpoint = 162.159.192.1:2408\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 15\n"%(iface['PrivateKey'],peer['PublicKey'])
+open('/tmp/wgcf/warp.conf','w').write(conf)
+open('/tmp/wgcf/addr.txt','w').write(addr)
+open('/tmp/wgcf/pub.txt','w').write(peer['PublicKey'])
+print("warp addr",addr,"privlen",len(iface['PrivateKey']),"endpoint",peer['Endpoint'])
+EX
+sudo mkdir -p /etc/wireguard
+sudo cp /tmp/wgcf/warp.conf /etc/wireguard/warp.conf
+PUBWP=$(cat /tmp/wgcf/pub.txt)
+ADDR=$(cut -d/ -f1 /tmp/wgcf/addr.txt)
 sudo ip link add wg0 type wireguard
 sudo wg setconf wg0 /etc/wireguard/warp.conf; echo "setconf rc=$?"
 sudo ip addr add $ADDR/32 dev wg0
