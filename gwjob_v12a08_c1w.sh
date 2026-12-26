@@ -37,8 +37,11 @@ sudo ip link set mtu 1280 up dev wg0
 sleep 6
 echo "--- wg status"
 sudo wg show wg0 | grep -E "transfer|endpoint"
-timeout 15 curl --interface wg0 -s --max-time 12 https://www.cloudflare.com/cdn-cgi/trace | grep -E '^(ip|warp|colo)=' || echo "warp check failed"
-if ! sudo wg show wg0 | grep -q " [1-9][0-9]* B received"; then echo "TUNNEL DEAD - no scan"; exit 3; fi
+TRACE=$(timeout 15 curl --interface wg0 -s --max-time 12 https://www.cloudflare.com/cdn-cgi/trace || true)
+echo "$TRACE" | grep -E '^(ip|warp|colo)=' || echo "warp check failed"
+RECV=$(sudo wg show wg0 > /tmp/wgstat.txt 2>&1; grep -oE '[0-9]+ B received' /tmp/wgstat.txt | head -1 | cut -d' ' -f1)
+echo "wg_received_bytes=${RECV:-0}"
+case "$TRACE" in *warp=on*) echo "TUNNEL OK";; *) echo "TUNNEL DEAD - no scan"; exit 3;; esac
 cat >/tmp/t.txt <<'TGT'
 1.12.0.0-1.15.255.255
 8.208.0.0-8.208.135.255
