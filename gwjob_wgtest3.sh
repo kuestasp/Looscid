@@ -1,6 +1,10 @@
 
 set -u
 echo "=== warp3 start $(date -u) ==="
+APT="sudo -E env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get -y -qq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+timeout 300 $APT update >/dev/null 2>&1 || true
+timeout 300 $APT install wireguard-tools curl >/dev/null 2>&1 || echo "apt rc=$?"
+which wg masscan curl
 sudo modprobe wireguard 2>/dev/null || true
 sudo ip link del wg0 2>/dev/null || true
 mkdir -p /tmp/wgcf && cd /tmp/wgcf
